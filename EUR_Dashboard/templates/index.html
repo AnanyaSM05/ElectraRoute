@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EV Truck Dashboard - Europe</title>
+  <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      margin: 0;
+      background-color: #f4f4f4;
+    }
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 250px;
+      height: 100%;
+      background-color: #343a40;
+      color: white;
+      padding: 20px;
+      z-index: 1000;
+    }
+    .sidebar h4 {
+      color: #fff;
+      margin-bottom: 20px;
+    }
+    .sidebar label, .sidebar .form-check-label {
+      color: #ddd;
+    }
+    .map-container {
+      margin-left: 250px;
+      padding: 10px;
+    }
+    .form-check-input:checked {
+      background-color: #28a745;
+    }
+    .toggle-switch {
+      display: flex;
+      align-items: center;
+    }
+    .switch-label {
+      margin-left: 10px;
+      color: #fff;
+    }
+    .footer {
+      text-align: center;
+      color: #888;
+      padding: 10px;
+    }
+
+    
+  #charger-list {
+            max-height: 280px; overflow-y: auto; font-size: 0.96em; margin-top: 10px;
+        }
+        label.switch {
+            position: relative; display: inline-block; width: 50px; height: 22px; vertical-align: middle;
+        }
+        label.switch input {display: none;}
+        .slider {
+            position: absolute;cursor: pointer;top: 0;left: 0;right: 0;bottom: 0;
+            background-color: #ccc; transition: .4s; border-radius: 22px;
+        }
+        .slider:before {
+            position: absolute; content: "";height: 18px;width: 18px;left: 4px;bottom: 2px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider {background-color: #0e85ef;}
+        input:checked + .slider:before {transform: translateX(26px);}
+
+
+
+
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h4><i class="fas fa-truck-moving"></i> EV Truck Dashboard</h4>
+
+
+    <b>OPTIMAL CHARGERS</b>
+        <label class="switch">
+            <input type="checkbox" id="charger-toggle" checked>
+            <span class="slider"></span>
+        </label>
+        <div id="charger-list"></div>
+
+
+    <hr>
+    <div class="form-group">
+      <label for="corridorSelect">Select Corridor</label>
+      <select class="form-control" id="corridorSelect" onchange="filterCorridor()">
+        <option value="All">All</option>
+        <option value="Rhine–Alpine">Rhine–Alpine</option>
+        <option value="North Sea–Mediterranean">North Sea–Mediterranean</option>
+        <option value="Scandinavian–Mediterranean">Scandinavian–Mediterranean</option>
+      </select>
+
+    </div>
+
+    <div class="form-check toggle-switch">
+      <input class="form-check-input" type="checkbox" id="darkModeToggle">
+      <label class="switch-label" for="darkModeToggle"><i class="fas fa-moon"></i> Dark Mode</label>
+    </div>
+
+    <hr>
+    <button class="btn btn-sm btn-info btn-block" onclick="window.location.reload()">
+      <i class="fas fa-sync-alt"></i> Refresh Map
+    </button>
+  </div>
+
+<div class="map-container">
+  <!-- This will be replaced by Folium's generated HTML map -->
+  {{ folium_map|safe }}
+</div>
+
+  <div class="footer">
+    <p>&copy; 2025 EV Truck Estimator | Powered by TomTom & Folium</p>
+  </div>
+
+  <script>
+    document.getElementById('darkModeToggle').addEventListener('change', function () {
+      document.body.classList.toggle('bg-dark');
+      document.querySelector('.sidebar').classList.toggle('bg-dark');
+      document.querySelector('.sidebar').classList.toggle('text-white');
+    });
+    function filterCorridor() {
+  const selected = document.getElementById("corridorSelect").value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('corridor', selected);
+  window.location.href = url.toString();
+}
+
+
+
+const chargerCoords = {{ charger_coords | tojson }};
+let chargerMarkers = [];
+
+function waitForMapAndInitChargers(retries = 10) {
+  const mapObj = window.map_1 || window.map;
+  if (!mapObj) {
+    if (retries <= 0) return;
+    return setTimeout(() => waitForMapAndInitChargers(retries - 1), 500);
+  }
+
+  // Create charger markers but don't add to map initially
+  chargerCoords.forEach(pt => {
+    const marker = L.marker([pt.Latitude, pt.Longitude], {
+      icon: L.AwesomeMarkers.icon({
+        icon: 'bolt',
+        prefix: 'fa',
+        markerColor: 'red'
+      })
+    }).bindPopup(pt.Name || 'Optimal Charger');
+    chargerMarkers.push(marker);
+  });
+
+  const toggleCheckbox = document.getElementById('charger-toggle');
+
+  function updateChargerList(show) {
+    const div = document.getElementById("charger-list");
+    if (!show) return div.innerHTML = "";
+    div.innerHTML = "<ul>" + chargerCoords.map(pt => `
+      <li><b>${pt.Name}</b><br><span style='font-size:0.9em'>${pt.Latitude}, ${pt.Longitude}</span></li>`).join("") + "</ul>";
+  }
+
+  function toggleChargers(show) {
+    if (show) {
+      chargerMarkers.forEach(m => m.addTo(mapObj));
+    } else {
+      chargerMarkers.forEach(m => mapObj.removeLayer(m));
+    }
+    updateChargerList(show);
+  }
+
+  // Initial toggle ON
+  toggleChargers(toggleCheckbox.checked);
+
+  toggleCheckbox.addEventListener('change', function () {
+    toggleChargers(this.checked);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => waitForMapAndInitChargers());
+
+
+
+
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.awesome-markers/2.0.4/leaflet.awesome-markers.js"></script>
+</body>
+</html>
+
+
+
